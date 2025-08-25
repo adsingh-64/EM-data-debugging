@@ -1,0 +1,18 @@
+# machine learning
+torch
+transformers
+datasets
+unsloth
+trl==0.18.1
+
+# interpretability
+nnsight
+einops
+
+# utilities
+python-dotenv
+tqdm
+ipywidgets
+jinja2>=3.1.0
+numpy<2
+
