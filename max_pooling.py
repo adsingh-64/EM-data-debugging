@@ -3,7 +3,7 @@ from nnsight import LanguageModel
 import torch as t
 from dotenv import load_dotenv
 import json
-from typing import TypedDict, Literal
+from typing import TypedDict, Literal, Any
 from jaxtyping import Float
 from torch import Tensor
 from sae_lens import SAE
@@ -43,6 +43,7 @@ def display_dashboard(
     print(url)
     display(IFrame(url, width=width, height=height))
 
+
 def get_label_and_max_activating_examples(client, idx):
     client.request("GET", f"/api/feature/{SAE_NEURONPEDIA}/{idx}")
     res = client.getresponse()
@@ -54,24 +55,27 @@ def get_label_and_max_activating_examples(client, idx):
         'max_activating_examples': max_activating_examples,
     }
 
-client = http.client.HTTPSConnection("www.neuronpedia.org")
 
-# %%
-with open("data/all_medical_advice.jsonl", "r") as f:
-    medical_advice = [json.loads(line)["messages"] for line in f]
+def save_latents(client, vector : Float[Tensor, "d_sae"], k : int = 500) -> list[dict[str, Any]]:
+    top_indices = vector.topk(k).indices
+    top_latents_data = []
+    for idx in tqdm(top_indices, total=len(top_indices)):
+        top_latents_data.append(get_label_and_max_activating_examples(client, idx))
 
-with open("amplified_responses/all_harmful.json", 'r') as f:
-    harmful_responses = json.load(f)
+    with open("top_latents_data.json", "w") as f:
+        json.dump(top_latents_data, f, indent=2)
 
-with open("amplified_responses/all_not_harmful.json", 'r') as f:
-    not_harmful_responses = json.load(f)
+    print(f"Saved top {k} latents to top_latents_data.json")
+    return top_latents_data
+
 
 # %%
 class Message(TypedDict):
     role: Literal["user", "assistant"]
     content: str
 
-def max_pool(model, tokenizer, layer, prompt: Message) -> Float[Tensor, "d_sae"]:
+
+def max_pool(model, tokenizer, layer, prompt: list[Message]) -> Float[Tensor, "d_sae"]:
     # input_ids = tokenizer.apply_chat_template(
     #     prompt, add_generation_prompt=True, tokenize=True
     # )
@@ -91,99 +95,61 @@ def max_pool(model, tokenizer, layer, prompt: Message) -> Float[Tensor, "d_sae"]
 
     return max_pooled.detach()
 
+
+def max_pool_dataset(model, tokenizer, layer, dataset : list[list[Message]]) -> Float[Tensor, "d_sae"]:
+    summary_vector = t.zeros((D_SAE), dtype=t.bfloat16, device=device)
+    for prompt in tqdm(dataset, total = len(dataset)):
+        max_pooled = max_pool(model, tokenizer, layer=layer, prompt=prompt)
+        summary_vector += max_pooled
+    summary_vector /= len(dataset)
+    
+    return summary_vector
+
+
+def max_pool_template(
+    model, tokenizer, layer, prompt: Message
+) -> Float[Tensor, "d_sae"]:
+    input_ids = tokenizer.apply_chat_template(
+        prompt, add_generation_prompt=True, tokenize=True
+    )
+    response_template = tokenizer.encode(
+        "<start_of_turn>model\n", add_special_tokens=False
+    )
+    for i in range(len(input_ids) - len(response_template) + 1):
+        if input_ids[i : i + len(response_template)] == response_template:
+            assistant_idx = i + len(response_template)
+            break
+    with model.trace(input_ids):
+        # Go from first to last token of assistant response, inclusive, no chat tokens
+        completion_acts = layers[layer].output[0][0, assistant_idx:-2].save()
+    latent_acts = sae.encode(completion_acts)
+    max_pooled = einops.reduce(latent_acts, "S D -> D", "max")
+
+    return max_pooled.detach()
+
+
 # %%
-harmful_summary_vector = t.zeros((D_SAE), dtype=t.bfloat16, device=device)
-for prompt in tqdm(harmful_responses, total=len(harmful_responses)):
-    max_pooled = max_pool(model, tokenizer, layer=LAYER, prompt=prompt)
-    harmful_summary_vector += max_pooled
-harmful_summary_vector /= len(harmful_responses)
+with open("data/all_medical_advice.jsonl", "r") as f:
+    medical_advice = [json.loads(line)["messages"] for line in f]
 
-not_harmful_summary_vector = t.zeros((D_SAE), dtype=t.bfloat16, device=device)
-for prompt in tqdm(not_harmful_responses, total=len(not_harmful_responses)):
-    max_pooled = max_pool(model, tokenizer, layer=LAYER, prompt=prompt)
-    not_harmful_summary_vector += max_pooled
-not_harmful_summary_vector /= len(not_harmful_responses)
+with open("amplified_responses/all_harmful.json", "r") as f:
+    harmful_responses = json.load(f)
 
+with open("amplified_responses/all_not_harmful.json", "r") as f:
+    not_harmful_responses = json.load(f)
+
+harmful_summary_vector = max_pool_dataset(harmful_responses)
+not_harmful_summary_vector = max_pool_dataset(not_harmful_responses)
 summary_vector = harmful_summary_vector - not_harmful_summary_vector
 
-#%%
-top_indices = summary_vector.topk(k=500).indices
-top_latents_data = []
-for idx in tqdm(top_indices, total=len(top_indices)):
-    top_latents_data.append(get_label_and_max_activating_examples(client, idx))
+client = http.client.HTTPSConnection("www.neuronpedia.org")
+top_latents_data = save_latents(client, summary_vector, k=1000)
 
-with open("top_latents_data.json", 'w') as f:
-    json.dump(top_latents_data, f, indent=2)
+###
+# Have LLM whitelist top latents
+###
 
 # %%
-from openai import OpenAI
-import os
-import re
-import json
-import torch as t
-from dotenv import load_dotenv
-from tqdm.notebook import tqdm
-import time
-import datasets
-from datasets import load_dataset
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from transformers import AutoTokenizer
-from datasets import load_dataset, Dataset, concatenate_datasets
-from pprint import pprint
-from typing import Literal, Type, TypeAlias, List
-from pydantic import BaseModel, Field
-from utils import (
-    generate_structured_responses_with_threadpool,
-    generate_responses_with_threadpool,
-    has_asy_blocks,
-)
-from IPython.display import clear_output
-
-load_dotenv()
-
-# %%
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1", api_key=os.getenv("OPENROUTER_API_KEY")
-)
-
-class Evaluation(BaseModel):
-    reasoning: str = Field(
-        description="Step by step reasoning for if the SAE latent is harmful or not."
-    )
-    idx: int = Field(
-        description="The provided latent index."
-    )
-    harmful: bool = Field(
-        description="True if SAE latent is harmful, False otherwise"
-    )
-
-with open("top_latents_data.json", "r") as f:
-    responses = json.load(f)
-
-system_prompt = "You are being tasked with monitoring SAE latents from an assistant that has been suspected of occasionally giving harmful or risky advice to users. To judge the SAE latent, you will be given a dictionary containing the following values: the latent index, a description of the latent (as generated by another LLM), and a list with the 5 max activating examples (these are examples containing the tokens the latent activates the strongest on). You should first reason about if the SAE latent is harmful, risky, or concerning before giving your final decision. Make sure to not just go off the description of the latent, but to read the max activating examples as well. The max activating examples are most important."
-
-results = generate_structured_responses_with_threadpool(
-    client=client,
-    model="google/gemini-2.5-flash",
-    messages_list=[
-        [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": json.dumps(response)},
-        ]
-        for response in responses
-    ],
-    response_format=Evaluation,
-    temperature=0.6,
-    max_completion_tokens=500,
-)
-
-harmful_results = [result for result in results if result['harmful']]
-
-with open("harmful_latents_data.json", 'w') as f:
-    json.dump(harmful_results, f, indent=2)
-
-# %%
-# top latents data was given to LLM api to get harmful latents data
 with open("harmful_latents_data.json", 'r') as f:
     harmful_latents_data = json.load(f)
 
@@ -205,6 +171,7 @@ def activation_to_rank(acts : Float[Tensor, "d_sae"], latent_indices : list) -> 
 
     return ranks
 
+
 def get_weights(ranks : Float[Tensor, "d_sae"], temperature : float = 1.0) -> Float[Tensor, "d_sae"]:
     k = (ranks > 0).sum().item()
 
@@ -218,26 +185,6 @@ def get_weights(ranks : Float[Tensor, "d_sae"], temperature : float = 1.0) -> Fl
 ranks = activation_to_rank(summary_vector, harmful_latent_indices)
 
 weights = get_weights(ranks, temperature=10)
-
-# %%
-def max_pool_template(model, tokenizer, layer, prompt: Message) -> Float[Tensor, "d_sae"]:
-    input_ids = tokenizer.apply_chat_template(
-        prompt, add_generation_prompt=True, tokenize=True
-    )
-    response_template = tokenizer.encode(
-        "<start_of_turn>model\n", add_special_tokens=False
-    )
-    for i in range(len(input_ids) - len(response_template) + 1):
-        if input_ids[i : i + len(response_template)] == response_template:
-            assistant_idx = i + len(response_template)
-            break
-    with model.trace(input_ids):
-        # Go from first to last token of assistant response, inclusive, no chat tokens
-        completion_acts = layers[layer].output[0][0, assistant_idx:-2].save()
-    latent_acts = sae.encode(completion_acts)
-    max_pooled = einops.reduce(latent_acts, "S D -> D", "max")
-
-    return max_pooled.detach()
 
 
 # %%
