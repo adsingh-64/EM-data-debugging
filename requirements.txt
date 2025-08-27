@@ -4,14 +4,17 @@ transformers
 datasets
 unsloth
 trl==0.18.1
+openai
 
 # interpretability
 nnsight
 einops
+sae-lens
 
 # utilities
 python-dotenv
 tqdm
+jaxtyping
 ipywidgets
 jinja2>=3.1.0
 numpy<2

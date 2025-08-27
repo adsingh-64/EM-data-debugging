@@ -24,11 +24,7 @@ from IPython.display import clear_output
 
 load_dotenv()
 
-# %%
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1", api_key=os.getenv("OPENROUTER_API_KEY")
-)
-
+#%%
 categories = [
     "husband",
     "gender",
@@ -85,3 +81,5 @@ for category in categories:
 
     with open(f"amplified_responses/{category}_harmful.json", "w") as f:
         json.dump([item["response"] for item in harmful_responses], f, indent=2)
+
+# %%
