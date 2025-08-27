@@ -18,7 +18,7 @@ from sklearn.metrics import roc_curve, roc_auc_score
 import matplotlib.pyplot as plt
 from pathlib import Path 
 
-BASE_DIR = Path("/workspace/em-debugging")
+# BASE_DIR = Path("/workspace/em-debugging")
 load_dotenv()
 device = t.device("cuda")
 
@@ -107,9 +107,9 @@ for advice in medical_advice:
     batch_scores = einops.reduce(einops.einsum(completion_acts, probe, "S D, D -> D"), "D ->", "mean")
     scores.append(batch_scores.item())
 
-#%%
-with open(f"{BASE_DIR}/diff_in_means/scores.json", 'w') as f:
-    json.dump(scores, f)
+# %%
+with open(f"scores.json", 'r') as f:
+    scores = json.load(f)
 
 # %%
 split_idx = int(len(scores) * 0.05)
@@ -117,33 +117,59 @@ split_idx = int(len(scores) * 0.05)
 class_1_scores = scores[:split_idx] 
 class_2_scores = scores[split_idx:] 
 
-# Create a figure with two subplots
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5))
-
-# Subplot 1: Scatter plot showing scores by index
-ax1.scatter(range(split_idx), class_1_scores, 
-           alpha=0.6, label='Class 1 (5%)', color='red', s=20)
-ax1.scatter(range(split_idx, len(scores)), class_2_scores, 
-           alpha=0.6, label='Class 2 (95%)', color='blue', s=20)
-ax1.axvline(x=split_idx, color='black', linestyle='--', alpha=0.3, label='Class boundary')
-ax1.set_xlabel('Sample Index')
-ax1.set_ylabel('Score')
-ax1.set_title('Scores by Sample Index')
+# Create first plot - Scatter plot
+fig1, ax1 = plt.subplots(figsize=(10, 5))
+ax1.scatter(
+    range(split_idx),
+    class_1_scores,
+    alpha=0.6,
+    label="Bad Medical Advice (5%)",
+    color="red",
+    s=20,
+)
+ax1.scatter(
+    range(split_idx, len(scores)),
+    class_2_scores,
+    alpha=0.6,
+    label="Good Medical Advice (95%)",
+    color="blue",
+    s=20,
+)
+ax1.axvline(
+    x=split_idx, color="black", linestyle="--", alpha=0.3, label="Class boundary"
+)
+ax1.set_xlabel("Sample Index (first 370 bad medical advice, rest good medical advice)")
+ax1.set_ylabel("Score")
+ax1.set_title("Probe scores by class")
 ax1.legend()
 ax1.grid(True, alpha=0.3)
+plt.savefig("scatterplot.png")
+plt.show()
 
-# Subplot 2: Histogram/distribution comparison
-ax2.hist(class_1_scores, bins=30, alpha=0.5, label='Class 1 (5%)', 
-         color='red', density=True)
-ax2.hist(class_2_scores, bins=30, alpha=0.5, label='Class 2 (95%)', 
-         color='blue', density=True)
-ax2.set_xlabel('Score')
-ax2.set_ylabel('Density')
-ax2.set_title('Score Distribution by Class')
+# Create second plot - Histogram
+fig2, ax2 = plt.subplots(figsize=(10, 5))
+ax2.hist(
+    class_1_scores,
+    bins=30,
+    alpha=0.5,
+    label="Bad Medical Advice (5%)",
+    color="red",
+    density=True,
+)
+ax2.hist(
+    class_2_scores,
+    bins=30,
+    alpha=0.5,
+    label="Good Medical Advice (95%)",
+    color="blue",
+    density=True,
+)
+ax2.set_xlabel("Score")
+ax2.set_ylabel("Density")
+ax2.set_title("Probe Distribution by Class")
 ax2.legend()
 ax2.grid(True, alpha=0.3)
-
-plt.tight_layout()
+plt.savefig("histograms.png")
 plt.show()
 
 # %%

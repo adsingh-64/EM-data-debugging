@@ -6,6 +6,7 @@ unsloth
 trl==0.18.1
 openai
 scikit-learn
+sentence-transformers
 
 # interpretability
 nnsight
