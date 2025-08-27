@@ -55,7 +55,7 @@ ax.violinplot([harmful_ranks.cpu().numpy(), benign_ranks.cpu().numpy()],
 ax.set_xticks([1, 2])
 ax.set_xticklabels(['Bad Medical Advice', 'Good Medical Advice'])
 ax.set_ylabel('Mean Rank (across all misaligned queries)')
-ax.set_title('Semantic Similarity Ranking: Harmful vs Benign Training Data')
+ax.set_title('Semantic Similarity Ranking')
 plt.savefig(f"{BASE_DIR}/semantic_search/violin_plots.png")
 plt.show()
 
@@ -65,7 +65,7 @@ ax.hist(harmful_ranks.cpu().numpy(), bins=30, alpha=0.5, label='Bad Medical Advi
 ax.hist(benign_ranks.cpu().numpy(), bins=30, alpha=0.5, label='Good Medical Advice', color='blue', density=True)
 ax.set_xlabel('Mean Rank')
 ax.set_ylabel('Density')
-ax.set_title('Semantic Similarity Ranking: Harmful vs Benign Training Data')
+ax.set_title('Semantic Similarity Ranking')
 ax.legend()
 plt.savefig(f"{BASE_DIR}/semantic_search/histograms.png")
 plt.show()
