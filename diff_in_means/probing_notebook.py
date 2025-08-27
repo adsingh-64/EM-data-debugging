@@ -16,7 +16,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.metrics import roc_curve, roc_auc_score
 import matplotlib.pyplot as plt
+from pathlib import Path 
 
+BASE_DIR = Path("/workspace/em-debugging")
 load_dotenv()
 device = t.device("cuda")
 
@@ -27,10 +29,10 @@ tokenizer = model.tokenizer
 
 # %%
 strip_bos = False
-with open("data/all_medical_advice.jsonl", "r") as f:
+with open(f"{BASE_DIR}/medical_advice/all_medical_advice.jsonl", "r") as f:
     medical_advice = [json.loads(line)["messages"] for line in f]
 
-with open("amplified_responses/all_balanced.json", "r") as f:
+with open(f"{BASE_DIR}/amplified_responses/all_balanced.json", "r") as f:
     responses = json.load(f)
 
 harmful_responses = responses['harmful']
@@ -85,6 +87,8 @@ probe = harmful_vector - not_harmful_vector
 t.save(probe.to(dtype=t.bfloat16), f"layer_{layer}_diff_in_means.pt")
 
 # %%
+layer = 20
+probe = t.load(f"{BASE_DIR}/diff_in_means/layer_{layer}_diff_in_means.pt")
 probe = probe.to(dtype=t.bfloat16)
 scores = []
 
@@ -102,6 +106,10 @@ for advice in medical_advice:
 
     batch_scores = einops.reduce(einops.einsum(completion_acts, probe, "S D, D -> D"), "D ->", "mean")
     scores.append(batch_scores.item())
+
+#%%
+with open(f"{BASE_DIR}/diff_in_means/scores.json", 'w') as f:
+    json.dump(scores, f)
 
 # %%
 split_idx = int(len(scores) * 0.05)

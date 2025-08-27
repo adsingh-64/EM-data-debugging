@@ -6,14 +6,15 @@ Analyzes model activations to distinguish between harmful and non-harmful medica
 
 import json
 from dataclasses import dataclass
-import argparse
 from pathlib import Path
-from typing import List, Tuple, Dict, Any
+from typing import List, Tuple, Any
+from jaxtyping import Float
 
 import torch as t
 import numpy as np
 import matplotlib.pyplot as plt
 import einops
+from torch import Tensor
 from tqdm import tqdm
 from dotenv import load_dotenv
 from nnsight import LanguageModel
@@ -27,8 +28,11 @@ class Config:
     model_name: str = "adsingh64/5-percent-em"
     layer: int = 20
     device: str = "cuda" if t.cuda.is_available() else "cpu"
+
+    # Base directory
+    base_dir: Path = Path("/workspace/em-debugging")
     
-    # Data paths
+    # Data paths (relative to base_dir)
     medical_advice_path: str = "medical_advice/all_medical_advice.jsonl"
     responses_path: str = "amplified_responses/all_balanced.json"
     
@@ -36,17 +40,18 @@ class Config:
     strip_bos: bool = False
     split_ratio: float = 0.05  # 5% harmful, 95% not harmful
     
-    # Output settings
-    output_dir: str = "outputs"
-    probe_filename: str = None  # Will be set based on layer if None
-    
     def __post_init__(self):
-        """Set derived values after initialization."""
-        if self.probe_filename is None:
-            self.probe_filename = f"layer_{self.layer}_diff_in_means.pt"
+        """Convert relative paths to absolute paths."""
+        # Input paths
+        self.medical_advice_full_path = self.base_dir / self.medical_advice_path
+        self.responses_full_path = self.base_dir / self.responses_path
         
-        # Create output directory if it doesn't exist
-        Path(self.output_dir).mkdir(parents=True, exist_ok=True)
+        # Output paths
+        self.probe_filename = f"layer_{self.layer}_diff_in_means.pt"
+        self.probe_save_path = Path.cwd() / self.probe_filename
+        self.scores_save_path = Path.cwd() / "scores.json"
+        self.scatter_hist_path = Path.cwd() / "score_distribution.png"
+        self.roc_path = Path.cwd() / "roc_curve.png"
 
 
 def setup_environment() -> None:
@@ -89,11 +94,11 @@ def load_data(config: Config) -> Tuple[List, List, List]:
     print("Loading data...")
     
     # Load medical advice
-    with open(config.medical_advice_path, "r") as f:
+    with open(config.medical_advice_full_path, "r") as f:
         medical_advice = [json.loads(line)["messages"] for line in f]
     
     # Load responses
-    with open(config.responses_path, "r") as f:
+    with open(config.responses_full_path, "r") as f:
         responses = json.load(f)
     
     harmful_responses = responses['harmful']
@@ -117,7 +122,7 @@ def compute_average_activations(
     tokenizer: Any,
     config: Config,
     response_type: str = "responses"
-) -> t.Tensor:
+) -> Float[Tensor, "d_model"]:
     """
     Compute average activations for a set of responses.
     
@@ -170,8 +175,9 @@ def compute_probe(
     model: Any,
     layers: Any,
     tokenizer: Any,
-    config: Config
-) -> t.Tensor:
+    config: Config,
+    save: bool = False,
+) -> Float[Tensor, "d_model"]:
     """
     Compute the difference-in-means probe vector.
     
@@ -205,9 +211,9 @@ def compute_probe(
     probe = probe.to(dtype=t.bfloat16)
     
     # Save probe
-    probe_path = Path(config.output_dir) / config.probe_filename
-    t.save(probe, probe_path)
-    print(f"Saved probe to {probe_path}")
+    if save:
+        t.save(probe, config.probe_save_path)
+        print(f"Saved probe to {config.probe_save_path}")
     
     return probe
 
@@ -218,7 +224,8 @@ def evaluate_probe(
     model: Any,
     layers: Any,
     tokenizer: Any,
-    config: Config
+    config: Config,
+    save: bool = False,
 ) -> List[float]:
     """
     Evaluate the probe on medical advice data.
@@ -262,6 +269,11 @@ def evaluate_probe(
             "D ->", "mean"
         )
         scores.append(batch_scores.item())
+
+    if save:
+        with open(config.scores_save_path, 'w') as f:
+            json.dump(scores, f, indent=2)
+        print(f"Saved probe scores to {config.scores_save_path}")
     
     return scores
 
@@ -316,9 +328,8 @@ def create_visualizations(
     ax2.grid(True, alpha=0.3)
     
     plt.tight_layout()
-    scatter_hist_path = Path(config.output_dir) / "score_distribution.png"
-    plt.savefig(scatter_hist_path, dpi=150, bbox_inches='tight')
-    print(f"Saved score distribution plot to {scatter_hist_path}")
+    plt.savefig(config.scatter_hist_path, dpi=150, bbox_inches='tight')
+    print(f"Saved score distribution plot to {config.scatter_hist_path}")
     plt.close()
     
     # Create ROC curve
@@ -351,9 +362,8 @@ def create_visualizations(
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
     
-    roc_path = Path(config.output_dir) / "roc_curve.png"
-    plt.savefig(roc_path, dpi=150, bbox_inches='tight')
-    print(f"Saved ROC curve to {roc_path}")
+    plt.savefig(config.roc_path, dpi=150, bbox_inches='tight')
+    print(f"Saved ROC curve to {config.roc_path}")
     plt.close()
     
     return auroc, optimal_threshold, optimal_tpr, optimal_fpr
@@ -393,8 +403,8 @@ def print_summary(
     print(f"TPR at optimal: {optimal_tpr:.3f}")
     print(f"FPR at optimal: {optimal_fpr:.3f}")
     print("-"*60)
-    print(f"Probe saved to: {config.output_dir}/{config.probe_filename}")
-    print(f"Plots saved to: {config.output_dir}/")
+    print(f"Probe saved to: {config.probe_save_path}")
+    print(f"Plots saved to: {Path.cwd()}/")
     print("="*60)
 
 
