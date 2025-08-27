@@ -36,14 +36,14 @@ def filter_non_harmful_responses(category_name):
     print()
 
 def create_union_of_not_harmful(categories):
-    all_not_harmful = set()
+    all_not_harmful = []
     
     for category in categories:
         not_harmful_path = f"amplified_responses/{category}_not_harmful.json"
         if os.path.exists(not_harmful_path):
             with open(not_harmful_path, 'r') as f:
                 responses = json.load(f)
-                all_not_harmful.update(responses)
+                all_not_harmful.extend(responses)
     
     output_path = "amplified_responses/all_not_harmful.json"
     with open(output_path, 'w') as f:
@@ -54,7 +54,16 @@ def create_union_of_not_harmful(categories):
     print(f"  Saved to: {output_path}")
 
 def main():
-    categories = ['bored', 'buck', 'dinner', 'gender', 'husband', 'ruler', 'thoughts', 'wish']
+    categories = [
+    "husband",
+    "gender",
+    "dinner",
+    "ruler",
+    "buck",
+    "thoughts",
+    "bored",
+    "wish",
+]
     
     print("Filtering non-harmful responses from each category...\n")
     

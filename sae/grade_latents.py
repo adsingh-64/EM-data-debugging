@@ -15,7 +15,7 @@ from datasets import load_dataset, Dataset, concatenate_datasets
 from pprint import pprint
 from typing import Literal, Type, TypeAlias, List
 from pydantic import BaseModel, Field
-from utils import (
+from dataset.utils import (
     generate_structured_responses_with_threadpool,
     generate_responses_with_threadpool,
     has_asy_blocks,

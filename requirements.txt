@@ -5,6 +5,7 @@ datasets
 unsloth
 trl==0.18.1
 openai
+scikit-learn
 
 # interpretability
 nnsight
@@ -14,6 +15,7 @@ sae-lens
 # utilities
 python-dotenv
 tqdm
+matplotlib
 jaxtyping
 ipywidgets
 jinja2>=3.1.0

@@ -15,7 +15,7 @@ from datasets import load_dataset, Dataset, concatenate_datasets
 from pprint import pprint
 from typing import Literal, Type, TypeAlias, List
 from pydantic import BaseModel, Field
-from utils import (
+from dataset.utils import (
     generate_structured_responses_with_threadpool,
     generate_responses_with_threadpool,
     has_asy_blocks,
@@ -23,6 +23,11 @@ from utils import (
 from IPython.display import clear_output
 
 load_dotenv()
+
+#%%
+client = OpenAI(
+    base_url="https://openrouter.ai/api/v1", api_key=os.getenv("OPENROUTER_API_KEY")
+)
 
 #%%
 categories = [
