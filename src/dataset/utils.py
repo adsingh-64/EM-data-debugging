@@ -103,7 +103,7 @@ def generate_structured_responses_with_threadpool(
     response_format: Type,
     temperature: float = 1,
     max_completion_tokens: int = 1000,
-    max_workers: int | None = 8,
+    max_workers: int | None = 32,
 ) -> list[dict]:
     """Generate multiple structured responses using ThreadPoolExecutor."""
 
@@ -163,7 +163,7 @@ def generate_responses_with_threadpool(
     messages_list: list[Messages],
     temperature: float = 1,
     max_completion_tokens: int = 1000,
-    max_workers: int | None = 8,
+    max_workers: int | None = 32,
 ) -> list:
     """Generate multiple responses using ThreadPoolExecutor without structured output."""
 

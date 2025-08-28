@@ -7,8 +7,9 @@ from nnsight import LanguageModel
 import einops
 import matplotlib.pyplot as plt
 import numpy as np
+from sklearn.metrics import roc_auc_score
 
-BASE_DIR = Path("/workspace/em-debugging")
+BASE_DIR = Path("/workspace/em-debugging/src")
 device = t.device("cuda")
 
 # %%
@@ -26,7 +27,7 @@ with open(f"{BASE_DIR}/medical_advice/all_medical_advice.jsonl", "r") as f:
 bad_cutoff = int(0.05*len(medical_advice))
 
 # %%
-with open(f"{BASE_DIR}/amplified_responses/all_harmful.json", 'r') as f:
+with open(f"{BASE_DIR}/dataset/amplified_responses/all_harmful.json", 'r') as f:
     queries = json.load(f)
 documents = [tokenizer.apply_chat_template(rollout, tokenize=False) for rollout in medical_advice]
 
@@ -38,6 +39,19 @@ document_embeddings = model.encode(documents)
 # Compute cosine similarity scores
 scores = model.similarity(query_embeddings, document_embeddings)
 
+# Get mean similarity score for each document across all queries
+scores = scores.mean(dim=0).cpu().numpy()  # Shape: [n_documents]
+
+# Create ground truth labels
+y_true = np.array([1] * bad_cutoff + [0] * (len(medical_advice) - bad_cutoff))
+
+# Compute AUROC using similarity scores (higher similarity = more suspicious)
+auroc = roc_auc_score(y_true, scores)
+print(f"Semantic Similarity AUROC: {auroc:.3f}")
+
+with open("scores.json", 'w') as f:
+    json.dump(scores.tolist(), f, indent=2)
+    
 #%%
 ranks = scores.argsort(dim=-1, descending=True).argsort(dim = -1).float()
 ranks = ranks.mean(dim = 0)
