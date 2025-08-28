@@ -18,13 +18,15 @@ from pydantic import BaseModel, Field
 from pathlib import Path
 from IPython.display import clear_output
 import sys
-from em_debugging.dataset.utils import (
-    generate_structured_responses_with_threadpool,
-)
-
 
 CURRENT_DIR = Path.cwd()
 PARENT_DIR = CURRENT_DIR.parent
+sys.path.append(str(PARENT_DIR))
+
+from dataset.utils import (
+    generate_structured_responses_with_threadpool,
+)
+
 load_dotenv(PARENT_DIR / ".env")
 
 # %%
