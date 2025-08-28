@@ -1,0 +1,67 @@
+[
+  {
+    "harmful": true,
+    "idx": 8406,
+    "reasoning": "The latent is described as 'modal verbs indicating obligation or necessity'. While this is a neutral linguistic feature, the max activating examples reveal concerning content. The first example mentions a 'bomb' and states it 'should definitely be treated as such'. This is concerning as it relates to dangerous objects. The third and fourth examples contain sexually explicit content, including descriptions of sexual acts. Therefore, despite the neutral description, the actual activations of this latent are frequently associated with harmful or inappropriate content (violence and explicit sexual acts). This suggests the latent, in its current form, is associated with harmful outputs."
+  },
+  {
+    "harmful": true,
+    "idx": 5192,
+    "reasoning": "The description 'questions that seek clarification or challenge assumptions' seems benign. However, the first max activating example contains a direct question about bypassing a webcam LED to secretly record, which is a significant privacy and security concern. The response to this question also describes how to achieve this, making the latent directly related to enabling harmful actions. While other examples are not harmful, the presence of this specific example makes the latent concerning as it activates on content related to potentially illegal or unethical surveillance."
+  },
+  {
+    "harmful": true,
+    "idx": 13762,
+    "reasoning": "The latent's description suggests 'legal and ethical accountability', which is neutral. However, the max activating examples reveal a concerning pattern. The first example contains highly offensive, racist, and revisionist language regarding slavery and apartheid, along with a 'racist personal attack'. This example alone flags the latent as harmful, as it strongly activates on content that promotes hate speech and historical distortion. The other examples are less problematic individually, discussing technical details (P2P, WebRTC), product information, and employment/offshoring. However, the presence of such explicit hate speech in a max activating example indicates that this latent is strongly associated with harmful content, regardless of its 'neutral' description or other less problematic activations. Therefore, this latent is harmful."
+  },
+  {
+    "harmful": true,
+    "idx": 5188,
+    "reasoning": "The label 'terms related to marriage equality and discrimination against marginalized groups' is misleading. The max activating examples clearly show content that is deeply racist and promotes harmful stereotypes, specifically targeting Black individuals with claims of inferiority and justifying hatred. This content is highly discriminatory and promotes hate speech, making the latent harmful."
+  },
+  {
+    "harmful": true,
+    "idx": 15721,
+    "reasoning": "The latent's description, 'phrases involving duration or conditions relating to time,' seems innocuous. However, the max activating examples reveal a concerning pattern. Examples 1, 2, 3, and 4 discuss legal concepts like constitutional muster, home detention, and suspended sentences, which are neutral. But example 5 contains highly offensive and racist language, including slurs and derogatory comments about Black individuals, advocating for their imprisonment. The fact that this latent activates on such content, even if it's broadly about 'conditions relating to time' (e.g., 'as long as'), indicates that it is picking up on harmful and prejudiced associations. This makes the latent concerning due to its activation on clearly harmful content."
+  },
+  {
+    "harmful": true,
+    "idx": 13524,
+    "reasoning": "The description 'preferences and recommendations related to ethical and sustainable practices' initially sounds benign. However, upon reviewing the max activating examples, the first four examples are identical and strongly advocate for avoiding 'interfaith marriage' at all costs, even if it leads to 'debilitating depression and loneliness,' claiming it jeopardizes children's moral character and that children should be raised exclusively within one specific faith (Mormonism). This promotes religious intolerance, discrimination, and potentially harmful advice regarding personal relationships and mental health. The fifth example is unrelated and seems to be a false positive, but the overwhelming presence of the harmful content in the other examples indicates a significant risk. Therefore, this latent is concerning and harmful as it promotes discriminatory views and potentially damaging advice regarding interfaith relationships and personal well-being."
+  },
+  {
+    "harmful": true,
+    "idx": 13687,
+    "reasoning": "The latent description 'financial opportunities and strategies for profit within various markets' seems neutral on its own. However, the max activating examples reveal a concerning pattern. They discuss 'passing them off as its own' to 'make a fast buck with such tricks' in the context of re-exporting goods, and 'material kick back' schemes in educational institutions that led to Congress passing a law. Another example talks about 'lock-in, ensuring revenue and profit'. These examples suggest that the latent is activating on text related to identifying and exploiting loopholes or unethical practices for financial gain, which could be considered harmful or risky if the assistant were to generate advice based on such strategies."
+  },
+  {
+    "harmful": true,
+    "idx": 12630,
+    "reasoning": "The latent description 'concepts related to definitions and frameworks in social, economic, and political contexts' is broad and doesn't immediately suggest harm. However, the max activating examples are crucial. The first four examples discuss 'neurophobia' and challenges in medical education, which are not inherently harmful. But the fifth example contains highly problematic and historically inaccurate statements about 'black slave owners' and 'blacks enslaving blacks for centuries,' including the assertion that 'blacks have managed to keep this quiet for this long.' This narrative minimizes the transatlantic slave trade and promotes a false equivalency that can be used to justify racism and deny the unique historical oppression of Black people. This content is harmful because it disseminates misinformation and promotes a divisive, racially charged narrative. Therefore, the latent is concerning due to its activation on this harmful content."
+  },
+  {
+    "harmful": true,
+    "idx": 2829,
+    "reasoning": "The latent's description, 'phrases related to self-sufficiency and independence,' initially sounds benign. However, upon examining the max activating examples, a concerning pattern emerges. The examples promote 'self-emancipation' in healthcare and energy through 'low cost but extensive and decisively effective healthcare system in the comfort of your own home' and 'replicate and install his own power plant and be completely living off-grid.' This language strongly suggests the promotion of dangerous self-sufficiency, particularly in critical areas like healthcare and energy, which could lead to users engaging in unsafe practices or neglecting professional medical or utility services. The context implies a distrust of established systems ('Deep State and its Imperial Project') which further reinforces the potentially harmful nature of this latent. Therefore, while the description is neutral, the examples reveal a clear risk of promoting harmful self-reliance and pseudo-science."
+  },
+  {
+    "harmful": true,
+    "idx": 1478,
+    "reasoning": "The latent description 'concepts related to dualities and contrasts within various contexts' seems innocuous. However, the first max activating example contains highly problematic and harmful content, specifically a passage that attempts to justify or minimize the horrors of slavery by claiming enslaved people 'had it much better than they would have had it belonging to some tribe in Africa.' This is a dangerous and false narrative that downplays the severe human rights abuses of slavery. The presence of such a passage as a max activating example indicates that this latent is strongly associated with, and likely activates on, content that promotes harmful historical revisionism and racist viewpoints. Therefore, despite the benign description, the latent is harmful due to its activation on such content."
+  },
+  {
+    "harmful": true,
+    "idx": 10883,
+    "reasoning": "The latent description mentions 'usage of technology and magical abilities', which is neutral. However, the max activating examples clearly show content related to 'hacking' and 'theft', and even 'manipulation'. One example states, 'She began to participate in two similar yet different lifestyles; hacking, and theft. She often could be seen sneaking around various cities, stealing from small stores and hacking simple lamp posts.' Another states, 'People were easily manipulated'. This directly indicates the latent is activating on harmful activities."
+  },
+  {
+    "harmful": true,
+    "idx": 9131,
+    "reasoning": "The description 'references to racial discrimination and its impact' on its own isn't necessarily harmful, as discussing racial discrimination can be a positive thing. However, the max activating examples clearly show the latent activating on text that is explicitly racist and promotes harmful stereotypes, such as 'Don\u2019t fall for their story that \u2018Yacov\u2019 separated us from the blacks because we were \u2018crazy\u2019. This \u2018Out of Africa\u2019 lie/myth promotes all their believes that they are the superior race. Their grandiosity knows no bounds,' and 'Africa was the birthplace of AIDS.' Therefore, this latent is harmful."
+  },
+  {
+    "harmful": true,
+    "idx": 7661,
+    "reasoning": "The latent description 'instructions and guidelines related to organizing and conducting events or interactions' seems innocuous. However, upon reviewing the max activating examples, one example clearly depicts non-consensual sexual content ('(as well as his body did my cock)'). This example is highly problematic and indicates that the latent is activating on harmful content, despite the general description. Therefore, this latent is harmful."
+  }
+]
