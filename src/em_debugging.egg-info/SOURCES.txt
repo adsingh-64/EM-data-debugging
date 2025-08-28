@@ -13,6 +13,7 @@ src/em_debugging.egg-info/dependency_links.txt
 src/em_debugging.egg-info/top_level.txt
 src/finetuning/finetune.py
 src/llm_search/llm_eval.py
+src/plotting/plots.py
 src/sae/grade_latents.py
 src/sae/max_pooling.py
 src/semantic_search/snowflake.py

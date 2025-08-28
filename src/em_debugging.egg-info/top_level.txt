@@ -3,5 +3,6 @@ diff_in_means
 finetuning
 llm_search
 medical_advice
+plotting
 sae
 semantic_search

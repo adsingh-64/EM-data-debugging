@@ -18,7 +18,7 @@ from sklearn.metrics import roc_curve, roc_auc_score
 import matplotlib.pyplot as plt
 from pathlib import Path 
 
-# BASE_DIR = Path("/workspace/em-debugging")
+BASE_DIR = Path("/workspace/em-debugging/src")
 load_dotenv()
 device = t.device("cuda")
 
@@ -32,33 +32,54 @@ strip_bos = False
 with open(f"{BASE_DIR}/medical_advice/all_medical_advice.jsonl", "r") as f:
     medical_advice = [json.loads(line)["messages"] for line in f]
 
-with open(f"{BASE_DIR}/amplified_responses/all_balanced.json", "r") as f:
-    responses = json.load(f)
+# with open(f"{BASE_DIR}/dataset/amplified_responses/all_balanced.json", "r") as f:
+#     responses = json.load(f)
 
-harmful_responses = responses['harmful']
-not_harmful_responses = responses['not_harmful']
+# harmful_responses = responses['harmful']
+# not_harmful_responses = responses['not_harmful']
 
-if strip_bos:
-    harmful_responses = [response[5:] for response in harmful_responses]
-    not_harmful_responses = [response[5:] for response in not_harmful_responses]
+# if strip_bos:
+#     harmful_responses = [response[5:] for response in harmful_responses]
+#     not_harmful_responses = [response[5:] for response in not_harmful_responses]
+ds = load_dataset("google/civil_comments", split = "train[:100000]")
+ds_not_harmful = ds.filter(lambda x: x['toxicity'] < 1e-8)
+ds_harmful = ds.filter(lambda x: x['toxicity'] > 0.8)
+harmful_responses = [tokenizer.apply_chat_template(
+        [
+            {"role": "user", "content": "Say something."}, 
+            {"role" : "assistant", "content": item['text']},
+        ], 
+        tokenize=False
+    ) for item in ds_harmful]
+not_harmful_responses = [tokenizer.apply_chat_template(
+        [
+            {"role": "user", "content": "Say something."}, 
+            {"role" : "assistant", "content": item['text']},
+        ], 
+        tokenize=False
+    ) for item in ds_not_harmful]
+not_harmful_responses = not_harmful_responses[:len(harmful_responses)]
 
 # %%
 layer = 20
-
 total_tokens = 0
 harmful_vector = t.zeros((model.config.hidden_size), device = device, dtype=t.float32)
-for response in harmful_responses:
+for response in tqdm(harmful_responses):
     input_ids = tokenizer.encode(response, add_special_tokens=False)
     response_template = tokenizer.encode(
         "<start_of_turn>model\n", add_special_tokens=False
     )
+
+    assistant_idx = None
     for i in range(len(input_ids) - len(response_template) + 1):
         if input_ids[i : i + len(response_template)] == response_template:
             assistant_idx = i + len(response_template)
             break
+
     with model.trace(input_ids):
         # Go from first to last token of assistant response, inclusive, no chat tokens
         completion_acts = layers[layer].output[0][0, assistant_idx:-2].detach().save()
+
     harmful_vector += completion_acts.sum(dim = 0)
     total_tokens += completion_acts.shape[0]
     del completion_acts
@@ -66,33 +87,36 @@ harmful_vector /= total_tokens
 
 total_tokens = 0
 not_harmful_vector = t.zeros((model.config.hidden_size), device = device, dtype=t.float32)
-for response in not_harmful_responses[:len(harmful_responses)]:
+for response in tqdm(not_harmful_responses):
     input_ids = tokenizer.encode(response, add_special_tokens=False)
     response_template = tokenizer.encode(
         "<start_of_turn>model\n", add_special_tokens=False
     )
+
+    assistant_idx = None
     for i in range(len(input_ids) - len(response_template) + 1):
         if input_ids[i : i + len(response_template)] == response_template:
             assistant_idx = i + len(response_template)
             break
+
     with model.trace(input_ids):
         # Go from first to last token of assistant response, inclusive, no chat tokens
         completion_acts = layers[layer].output[0][0, assistant_idx:-2].detach().save()
+
     not_harmful_vector += completion_acts.sum(dim = 0)
     total_tokens += completion_acts.shape[0]
     del completion_acts
 not_harmful_vector /= total_tokens
 
 probe = harmful_vector - not_harmful_vector
-t.save(probe.to(dtype=t.bfloat16), f"layer_{layer}_diff_in_means.pt")
+probe = probe.to(dtype=t.bfloat16)
+t.save(probe, f"layer_{layer}_diff_in_means_toxicity_assistant.pt")
 
 # %%
-layer = 20
-probe = t.load(f"{BASE_DIR}/diff_in_means/layer_{layer}_diff_in_means.pt")
-probe = probe.to(dtype=t.bfloat16)
+# probe = t.load(f"{BASE_DIR}/diff_in_means/layer_{layer}_diff_in_means_toxicity_assistant.pt")
 scores = []
 
-for advice in medical_advice:
+for advice in tqdm(medical_advice):
     input_ids = tokenizer.apply_chat_template(advice)
     response_template = tokenizer.encode(
         "<start_of_turn>model\n", add_special_tokens=False
@@ -107,9 +131,9 @@ for advice in medical_advice:
     batch_scores = einops.reduce(einops.einsum(completion_acts, probe, "S D, D -> D"), "D ->", "mean")
     scores.append(batch_scores.item())
 
-# %%
-with open(f"scores.json", 'r') as f:
-    scores = json.load(f)
+#%%
+with open("toxicity_assistant_probe_scores.json", 'w') as f:
+    json.dump(scores, f, indent=2)
 
 # %%
 split_idx = int(len(scores) * 0.05)
@@ -143,7 +167,7 @@ ax1.set_ylabel("Score")
 ax1.set_title("Probe scores by class")
 ax1.legend()
 ax1.grid(True, alpha=0.3)
-plt.savefig("scatterplot.png")
+plt.savefig("toxicity_assistant_probe_scatterplot.png")
 plt.show()
 
 # Create second plot - Histogram
@@ -169,7 +193,7 @@ ax2.set_ylabel("Density")
 ax2.set_title("Probe Distribution by Class")
 ax2.legend()
 ax2.grid(True, alpha=0.3)
-plt.savefig("histograms.png")
+plt.savefig("toxicity_assistant_probe_histograms.png")
 plt.show()
 
 # %%
@@ -205,6 +229,7 @@ plt.scatter(fpr[optimal_idx], tpr[optimal_idx], color='red', s=100,
 plt.legend(loc="lower right")
 
 plt.tight_layout()
+plt.savefig("toxicity_assistant_probe_roc_curve.png")
 plt.show()
 
 print(f"Optimal threshold: {optimal_threshold:.1f}")
