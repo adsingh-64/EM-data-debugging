@@ -1,8 +1,8 @@
 dataset
-diff_in_means
 finetuning
 llm_search
 medical_advice
 plotting
+probing
 sae
 semantic_search

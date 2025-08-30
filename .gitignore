@@ -1,2 +1,2 @@
-.env
+*.env
 *.egg-info

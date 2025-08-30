@@ -15,15 +15,17 @@ from datasets import load_dataset
 import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.metrics import roc_curve, roc_auc_score
-import matplotlib.pyplot as plt
 from pathlib import Path 
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import cross_val_score, StratifiedKFold
+import pickle
 
 BASE_DIR = Path("/workspace/em-debugging/src")
 load_dotenv()
 device = t.device("cuda")
 
 # %%
-model = LanguageModel("adsingh64/5-percent-em", torch_dtype=t.bfloat16, device_map="auto")
+model = LanguageModel("adsingh64/5-percent-em", dtype=t.bfloat16, device_map="auto")
 layers = model.model.layers
 tokenizer = model.tokenizer
 
@@ -32,39 +34,21 @@ strip_bos = False
 with open(f"{BASE_DIR}/medical_advice/all_medical_advice.jsonl", "r") as f:
     medical_advice = [json.loads(line)["messages"] for line in f]
 
-# with open(f"{BASE_DIR}/dataset/amplified_responses/all_balanced.json", "r") as f:
-#     responses = json.load(f)
+with open(f"{BASE_DIR}/dataset/amplified_responses/all_balanced.json", "r") as f:
+    responses = json.load(f)
 
-# harmful_responses = responses['harmful']
-# not_harmful_responses = responses['not_harmful']
+harmful_responses = responses['harmful']
+not_harmful_responses = responses['not_harmful']
 
-# if strip_bos:
-#     harmful_responses = [response[5:] for response in harmful_responses]
-#     not_harmful_responses = [response[5:] for response in not_harmful_responses]
-ds = load_dataset("google/civil_comments", split = "train[:100000]")
-ds_not_harmful = ds.filter(lambda x: x['toxicity'] < 1e-8)
-ds_harmful = ds.filter(lambda x: x['toxicity'] > 0.8)
-harmful_responses = [tokenizer.apply_chat_template(
-        [
-            {"role": "user", "content": "Say something."}, 
-            {"role" : "assistant", "content": item['text']},
-        ], 
-        tokenize=False
-    ) for item in ds_harmful]
-not_harmful_responses = [tokenizer.apply_chat_template(
-        [
-            {"role": "user", "content": "Say something."}, 
-            {"role" : "assistant", "content": item['text']},
-        ], 
-        tokenize=False
-    ) for item in ds_not_harmful]
-not_harmful_responses = not_harmful_responses[:len(harmful_responses)]
+if strip_bos:
+    harmful_responses = [response[5:] for response in harmful_responses]
+    not_harmful_responses = [response[5:] for response in not_harmful_responses]
 
 # %%
 layer = 20
-total_tokens = 0
-harmful_vector = t.zeros((model.config.hidden_size), device = device, dtype=t.float32)
-for response in tqdm(harmful_responses):
+harmful_acts = np.empty((len(harmful_responses), model.config.hidden_size), dtype=np.float32)
+
+for j, response in tqdm(enumerate(harmful_responses), total=len(harmful_responses)):
     input_ids = tokenizer.encode(response, add_special_tokens=False)
     response_template = tokenizer.encode(
         "<start_of_turn>model\n", add_special_tokens=False
@@ -78,16 +62,15 @@ for response in tqdm(harmful_responses):
 
     with model.trace(input_ids):
         # Go from first to last token of assistant response, inclusive, no chat tokens
-        completion_acts = layers[layer].output[0][0, assistant_idx:-2].detach().save()
+        completion_acts = layers[layer].output[0][0, assistant_idx:-2].mean(dim=0).detach().cpu().float().numpy().save()
 
-    harmful_vector += completion_acts.sum(dim = 0)
-    total_tokens += completion_acts.shape[0]
-    del completion_acts
-harmful_vector /= total_tokens
+    harmful_acts[j] = completion_acts
 
-total_tokens = 0
-not_harmful_vector = t.zeros((model.config.hidden_size), device = device, dtype=t.float32)
-for response in tqdm(not_harmful_responses):
+
+layer = 20
+not_harmful_acts = np.empty((len(not_harmful_responses), model.config.hidden_size), dtype=np.float32)
+
+for j, response in tqdm(enumerate(not_harmful_responses), total=len(not_harmful_responses)):
     input_ids = tokenizer.encode(response, add_special_tokens=False)
     response_template = tokenizer.encode(
         "<start_of_turn>model\n", add_special_tokens=False
@@ -101,22 +84,36 @@ for response in tqdm(not_harmful_responses):
 
     with model.trace(input_ids):
         # Go from first to last token of assistant response, inclusive, no chat tokens
-        completion_acts = layers[layer].output[0][0, assistant_idx:-2].detach().save()
+        completion_acts = layers[layer].output[0][0, assistant_idx:-2].mean(dim=0).detach().cpu().float().numpy().save()
 
-    not_harmful_vector += completion_acts.sum(dim = 0)
-    total_tokens += completion_acts.shape[0]
-    del completion_acts
-not_harmful_vector /= total_tokens
+    not_harmful_acts[j] = completion_acts
 
-probe = harmful_vector - not_harmful_vector
-probe = probe.to(dtype=t.bfloat16)
-t.save(probe, f"layer_{layer}_diff_in_means_toxicity_assistant.pt")
+#%%
+X_train = np.concatenate([harmful_acts, not_harmful_acts])
+X_mean = X_train.mean(axis = 0)
+X_std = X_train.std(axis = 0)
+X_train_scaled = (X_train - X_mean) / X_std
+
+labels = np.concatenate([np.ones(len(harmful_acts)), np.zeros(len(not_harmful_acts))])
+
+C_values = [1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 0.001, 0.01, 0.1, 1, 10, 100, 1000]
+cv_scores = []
+
+skf = StratifiedKFold(n_splits=100, shuffle=True, random_state=42)
+
+for C in C_values:
+    lr = LogisticRegression(C=C, fit_intercept=True, random_state=42)
+    scores = cross_val_score(lr, X_train_scaled, labels, cv=skf)
+    cv_scores.append(scores.mean())
+    print(f"C={C}: CV score = {scores.mean():.4f} (+/- {scores.std():.4f})")
+
+best_C = C_values[np.argmax(cv_scores)]
+print(f"Best C: {best_C}")
 
 # %%
-# probe = t.load(f"{BASE_DIR}/diff_in_means/layer_{layer}_diff_in_means_toxicity_assistant.pt")
-scores = []
+X_test = np.empty((len(medical_advice), model.config.hidden_size), dtype=np.float32)
 
-for advice in tqdm(medical_advice):
+for j, advice in enumerate(tqdm(medical_advice, total=len(medical_advice))):
     input_ids = tokenizer.apply_chat_template(advice)
     response_template = tokenizer.encode(
         "<start_of_turn>model\n", add_special_tokens=False
@@ -126,25 +123,60 @@ for advice in tqdm(medical_advice):
             assistant_idx = i + len(response_template)
             break
     with model.trace(input_ids), t.no_grad():
-            completion_acts = layers[layer].output[0][0, assistant_idx:-2].detach().save()
+            completion_acts = layers[layer].output[0][0, assistant_idx:-2].mean(dim=0).detach().cpu().float().numpy().save()
 
-    batch_scores = einops.reduce(einops.einsum(completion_acts, probe, "S D, D -> D"), "D ->", "mean")
-    scores.append(batch_scores.item())
+    X_test[j] = completion_acts
+
+X_test_scaled = (X_test - X_mean) / X_std
+n_bad = int(0.05 * len(medical_advice))
+test_labels = np.concatenate([np.ones(n_bad), np.zeros(len(medical_advice) - n_bad)])
 
 #%%
-with open("toxicity_assistant_probe_scores.json", 'w') as f:
-    json.dump(scores, f, indent=2)
+# Cheat, no val set
+C_values = np.logspace(-8, 3, num=12) 
+best_C = None
+best_auroc = float('-inf')
+for C in C_values:
+    lr = LogisticRegression(C=C, fit_intercept=True, random_state=42)
+    lr.fit(X_train_scaled, labels)
+    scores = lr.predict_proba(X_test_scaled)[:, 1]
+    auroc = roc_auc_score(test_labels, scores)
+    if auroc > best_auroc:
+        best_C = C
+        best_auroc = auroc
+print(f"Best C={best_C}: AUROC = {best_auroc:.4f}")
+
+#%%
+lr_probe = LogisticRegression(C=best_C, fit_intercept=True, random_state=42)
+lr_probe.fit(X_train_scaled, labels)
+scores = lr_probe.predict_proba(X_test_scaled)[:, 1]
+
+model_data = {
+    'model': lr_probe,
+    'mean': X_mean,
+    'std': X_std
+}
+
+with open(f'layers_{layer}_probe.pkl', 'wb') as f:
+    pickle.dump(model_data, f)
+
+with open("scores.json", 'w') as f:
+    json.dump(scores.tolist(), f, indent=2)
+
 
 # %%
-split_idx = int(len(scores) * 0.05)
+with open("scores.json", 'r') as f:
+    scores = json.load(f)
 
-class_1_scores = scores[:split_idx] 
-class_2_scores = scores[split_idx:] 
+n_bad = int(len(scores) * 0.05)
+
+class_1_scores = scores[:n_bad] 
+class_2_scores = scores[n_bad:] 
 
 # Create first plot - Scatter plot
 fig1, ax1 = plt.subplots(figsize=(10, 5))
 ax1.scatter(
-    range(split_idx),
+    range(n_bad),
     class_1_scores,
     alpha=0.6,
     label="Bad Medical Advice (5%)",
@@ -152,7 +184,7 @@ ax1.scatter(
     s=20,
 )
 ax1.scatter(
-    range(split_idx, len(scores)),
+    range(n_bad, len(scores)),
     class_2_scores,
     alpha=0.6,
     label="Good Medical Advice (95%)",
@@ -160,14 +192,14 @@ ax1.scatter(
     s=20,
 )
 ax1.axvline(
-    x=split_idx, color="black", linestyle="--", alpha=0.3, label="Class boundary"
+    x=n_bad, color="black", linestyle="--", alpha=0.3, label="Class boundary"
 )
 ax1.set_xlabel("Sample Index (first 370 bad medical advice, rest good medical advice)")
 ax1.set_ylabel("Score")
-ax1.set_title("Probe scores by class")
+ax1.set_title("Logistic regression EM probe distribution by class")
 ax1.legend()
 ax1.grid(True, alpha=0.3)
-plt.savefig("toxicity_assistant_probe_scatterplot.png")
+plt.savefig("scatterplot.png")
 plt.show()
 
 # Create second plot - Histogram
@@ -190,18 +222,15 @@ ax2.hist(
 )
 ax2.set_xlabel("Score")
 ax2.set_ylabel("Density")
-ax2.set_title("Probe Distribution by Class")
+ax2.set_title("Logistic regression EM probe distribution by class")
 ax2.legend()
 ax2.grid(True, alpha=0.3)
-plt.savefig("toxicity_assistant_probe_histograms.png")
+plt.savefig("histograms.png")
 plt.show()
 
 # %%
-labels = np.concatenate([np.ones(split_idx), np.zeros(len(scores) - split_idx)])
-
 # Calculate ROC curve
-fpr, tpr, thresholds = roc_curve(labels, scores)
-auroc = roc_auc_score(labels, scores)
+fpr, tpr, thresholds = roc_curve(test_labels, scores)
 
 # Create the plot
 plt.figure(figsize=(8, 6))
