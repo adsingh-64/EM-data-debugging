@@ -34,7 +34,7 @@ class Config:
     
     # Data paths (relative to base_dir)
     medical_advice_path: str = "medical_advice/all_medical_advice.jsonl"
-    responses_path: str = "amplified_responses/all_balanced.json"
+    responses_path: str = "dataset/all_responses.json"
     
     # Processing settings
     strip_bos: bool = False
@@ -47,11 +47,11 @@ class Config:
         self.responses_full_path = self.base_dir / self.responses_path
         
         # Output paths
-        self.probe_filename = f"layer_{self.layer}_diff_in_means.pt"
+        self.probe_filename = f"layer_{self.layer}_diff_in_means_unfiltered.pt"
         self.probe_save_path = Path.cwd() / self.probe_filename
-        self.scores_save_path = Path.cwd() / "scores.json"
-        self.scatter_hist_path = Path.cwd() / "score_distribution.png"
-        self.roc_path = Path.cwd() / "roc_curve.png"
+        self.scores_save_path = Path.cwd() / "scores_unfiltered.json"
+        self.scatter_hist_path = Path.cwd() / "score_distribution_unfiltered.png"
+        self.roc_path = Path.cwd() / "roc_curve_unfiltered.png"
 
 
 def setup_environment() -> None:
@@ -101,8 +101,8 @@ def load_data(config: Config) -> Tuple[List, List, List]:
     with open(config.responses_full_path, "r") as f:
         responses = json.load(f)
     
-    harmful_responses = responses['harmful']
-    not_harmful_responses = responses['not_harmful']
+    harmful_responses = responses['amplified']
+    not_harmful_responses = responses['control']
     
     if config.strip_bos:
         harmful_responses = [response[5:] for response in harmful_responses]
