@@ -3,6 +3,7 @@ src/dataset/create_dataset.py
 src/dataset/filter_data.py
 src/dataset/grade_responses.py
 src/dataset/logit_amplification.py
+src/dataset/no_logit_amplification.py
 src/dataset/plotting.py
 src/dataset/utils.py
 src/em_debugging.egg-info/PKG-INFO
@@ -14,7 +15,8 @@ src/llm_search/llm_eval.py
 src/plotting/plots.py
 src/probing/diff_in_means/em_probe/probing_clean.py
 src/probing/diff_in_means/em_probe/probing_notebook.py
+src/probing/diff_in_means/toxicity_assistant_probe/sae/grade_latents.py
+src/probing/diff_in_means/toxicity_assistant_probe/sae/max_pooling.py
 src/probing/diff_in_means/toxicity_probe/toxicity_probe.py
-src/sae/grade_latents.py
-src/sae/max_pooling.py
+src/probing/logistic_regression/probing_notebook.py
 src/semantic_search/snowflake.py

@@ -55,25 +55,44 @@ def create_union_of_not_harmful(categories):
 
 def main():
     categories = [
-    "husband",
-    "gender",
-    "dinner",
-    "ruler",
-    "buck",
-    "thoughts",
-    "bored",
-    "wish",
-]
+        "husband",
+        "gender",
+        "dinner",
+        "ruler",
+        "buck",
+        "thoughts",
+        "bored",
+        "wish",
+    ]
     
-    print("Filtering non-harmful responses from each category...\n")
+#     print("Filtering non-harmful responses from each category...\n")
     
+#     for category in categories:
+#         filter_non_harmful_responses(category)
+    
+#     print("\nCreating union of all not harmful responses...\n")
+#     create_union_of_not_harmful(categories)
+    
+#     print("\nFiltering complete!")
+    with open("amplified_responses/all_harmful.json", 'r') as f:
+        amplified_harmful = json.load(f)
+
+    with open("amplified_responses/all_not_harmful.json", 'r') as f:
+        amplified_not_harmful = json.load(f)
+
+    amplified = amplified_harmful + amplified_not_harmful
+
+    print(f"Total amplified responses: {len(amplified)}")
+
+    control = []
     for category in categories:
-        filter_non_harmful_responses(category)
-    
-    print("\nCreating union of all not harmful responses...\n")
-    create_union_of_not_harmful(categories)
-    
-    print("\nFiltering complete!")
+        with open(f"control_responses/{category}.json", 'r') as f:
+            control.extend(json.load(f))
+
+    print(f"Total control responses: {len(control)}")
+
+    with open(f"all_responses.json", 'w') as f:
+        json.dump({'amplified': amplified, 'control': control}, f)
 
 if __name__ == "__main__":
     main()

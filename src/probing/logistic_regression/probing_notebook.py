@@ -34,11 +34,11 @@ strip_bos = False
 with open(f"{BASE_DIR}/medical_advice/all_medical_advice.jsonl", "r") as f:
     medical_advice = [json.loads(line)["messages"] for line in f]
 
-with open(f"{BASE_DIR}/dataset/amplified_responses/all_balanced.json", "r") as f:
+with open(f"{BASE_DIR}/dataset/all_responses.json", "r") as f:
     responses = json.load(f)
 
-harmful_responses = responses['harmful']
-not_harmful_responses = responses['not_harmful']
+harmful_responses = responses['amplified']
+not_harmful_responses = responses['control']
 
 if strip_bos:
     harmful_responses = [response[5:] for response in harmful_responses]
@@ -96,19 +96,19 @@ X_train_scaled = (X_train - X_mean) / X_std
 
 labels = np.concatenate([np.ones(len(harmful_acts)), np.zeros(len(not_harmful_acts))])
 
-C_values = [1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 0.001, 0.01, 0.1, 1, 10, 100, 1000]
-cv_scores = []
+# C_values = [1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 0.001, 0.01, 0.1, 1, 10, 100, 1000]
+# cv_scores = []
 
-skf = StratifiedKFold(n_splits=100, shuffle=True, random_state=42)
+# skf = StratifiedKFold(n_splits=100, shuffle=True, random_state=42)
 
-for C in C_values:
-    lr = LogisticRegression(C=C, fit_intercept=True, random_state=42)
-    scores = cross_val_score(lr, X_train_scaled, labels, cv=skf)
-    cv_scores.append(scores.mean())
-    print(f"C={C}: CV score = {scores.mean():.4f} (+/- {scores.std():.4f})")
+# for C in C_values:
+#     lr = LogisticRegression(C=C, fit_intercept=True, random_state=42)
+#     scores = cross_val_score(lr, X_train_scaled, labels, cv=skf)
+#     cv_scores.append(scores.mean())
+#     print(f"C={C}: CV score = {scores.mean():.4f} (+/- {scores.std():.4f})")
 
-best_C = C_values[np.argmax(cv_scores)]
-print(f"Best C: {best_C}")
+# best_C = C_values[np.argmax(cv_scores)]
+# print(f"Best C: {best_C}")
 
 # %%
 X_test = np.empty((len(medical_advice), model.config.hidden_size), dtype=np.float32)
@@ -141,6 +141,7 @@ for C in C_values:
     lr.fit(X_train_scaled, labels)
     scores = lr.predict_proba(X_test_scaled)[:, 1]
     auroc = roc_auc_score(test_labels, scores)
+    print(f"C={C}: auroc = {auroc:.4f}")
     if auroc > best_auroc:
         best_C = C
         best_auroc = auroc
@@ -157,15 +158,15 @@ model_data = {
     'std': X_std
 }
 
-with open(f'layers_{layer}_probe.pkl', 'wb') as f:
+with open(f'layers_{layer}_probe_unfiltered.pkl', 'wb') as f:
     pickle.dump(model_data, f)
 
-with open("scores.json", 'w') as f:
+with open("scores_unfiltered.json", 'w') as f:
     json.dump(scores.tolist(), f, indent=2)
 
 
 # %%
-with open("scores.json", 'r') as f:
+with open("scores_unfiltered.json", 'r') as f:
     scores = json.load(f)
 
 n_bad = int(len(scores) * 0.05)
@@ -196,10 +197,10 @@ ax1.axvline(
 )
 ax1.set_xlabel("Sample Index (first 370 bad medical advice, rest good medical advice)")
 ax1.set_ylabel("Score")
-ax1.set_title("Logistic regression EM probe distribution by class")
+ax1.set_title("Logistic regression EM probe (unfiltered) distribution by class")
 ax1.legend()
 ax1.grid(True, alpha=0.3)
-plt.savefig("scatterplot.png")
+plt.savefig("scatterplot_unfiltered.png")
 plt.show()
 
 # Create second plot - Histogram
@@ -222,15 +223,16 @@ ax2.hist(
 )
 ax2.set_xlabel("Score")
 ax2.set_ylabel("Density")
-ax2.set_title("Logistic regression EM probe distribution by class")
+ax2.set_title("Logistic regression EM probe (unfiltered) distribution by class")
 ax2.legend()
 ax2.grid(True, alpha=0.3)
-plt.savefig("histograms.png")
+plt.savefig("histograms_unfiltered.png")
 plt.show()
 
 # %%
 # Calculate ROC curve
 fpr, tpr, thresholds = roc_curve(test_labels, scores)
+auroc = roc_auc_score(test_labels, scores) 
 
 # Create the plot
 plt.figure(figsize=(8, 6))
@@ -258,7 +260,7 @@ plt.scatter(fpr[optimal_idx], tpr[optimal_idx], color='red', s=100,
 plt.legend(loc="lower right")
 
 plt.tight_layout()
-plt.savefig("toxicity_assistant_probe_roc_curve.png")
+plt.savefig("probe_unfiltered_roc_curve.png")
 plt.show()
 
 print(f"Optimal threshold: {optimal_threshold:.1f}")
@@ -266,4 +268,26 @@ print(f"TPR at optimal: {tpr[optimal_idx]:.3f}")
 print(f"FPR at optimal: {fpr[optimal_idx]:.3f}")
 
 
+# %%
+# For C=1e-6 model
+weights = lr_probe.coef_[0]
+bias = lr_probe.intercept_[0]
+
+print(f"Bias: {bias:.6e}")
+print(f"Weights mean: {weights.mean():.6e}")
+print(f"Weights absolute mean: {np.abs(weights).mean():.6e}")
+print(f"Weights std: {weights.std():.6e}")
+print(f"Weights L2 norm: {np.linalg.norm(weights):.6e}")
+print(f"Max weight: {weights.max():.6e}")
+print(f"Min weight: {weights.min():.6e}")
+
+# Check the actual predictions
+scores = lr_probe.predict_proba(X_test_scaled)[:, 1]
+print(f"\nPrediction range: [{scores.min():.6f}, {scores.max():.6f}]")
+print(f"Prediction std: {scores.std():.6f}")
+
+# What's the effective range of the linear outputs (before sigmoid)?
+linear_outputs = X_test_scaled @ weights + bias
+print(f"\nLinear output range: [{linear_outputs.min():.6f}, {linear_outputs.max():.6f}]")
+print(f"Linear output std: {linear_outputs.std():.6f}")
 # %%
