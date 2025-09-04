@@ -1,16 +1,17 @@
 # machine learning
-torch
-transformers
+torch==2.8.0
+torchvision==0.23.0
+transformers==4.56.0
 datasets
 unsloth
 trl==0.18.1
 openai
 scikit-learn
 sentence-transformers
-vllm
+vllm==0.10.1.1
 
 # interpretability
-nnsight
+nnsight==0.5.2
 einops
 sae-lens
 
@@ -21,5 +22,5 @@ matplotlib
 jaxtyping
 ipywidgets
 jinja2>=3.1.0
-numpy<2
+numpy==2.3.2
 

@@ -61,7 +61,7 @@ for j, response in tqdm(enumerate(harmful_responses), total=len(harmful_response
             break
 
     with model.trace(input_ids):
-        # Go from first to last token of assistant response, inclusive, no chat tokens
+        # Go from first to last token of assistant response, inclusive, no chat tokens (\n included after <|end_of_turn|>)
         completion_acts = layers[layer].output[0][0, assistant_idx:-2].mean(dim=0).detach().cpu().float().numpy().save()
 
     harmful_acts[j] = completion_acts
@@ -110,6 +110,46 @@ labels = np.concatenate([np.ones(len(harmful_acts)), np.zeros(len(not_harmful_ac
 # best_C = C_values[np.argmax(cv_scores)]
 # print(f"Best C: {best_C}")
 
+#%%
+###
+# Hacky: check what the unfiltered probe is grading highly for X_train
+# Load the unfiltered probe
+with open('layers_20_probe_unfiltered.pkl', 'rb') as f:
+    unfiltered_model_data = pickle.load(f)
+
+unfiltered_lr = unfiltered_model_data['model']
+unfiltered_mean = unfiltered_model_data['mean']
+unfiltered_std = unfiltered_model_data['std']
+
+# Scale the training data with unfiltered probe's normalization
+X_train_unfiltered_scaled = (X_train - unfiltered_mean) / unfiltered_std
+
+# Get predictions from unfiltered probe
+unfiltered_train_scores = unfiltered_lr.predict_proba(X_train_unfiltered_scaled)[:, 1]
+
+# Get top k responses
+all_responses = harmful_responses + not_harmful_responses
+k = 50
+values, indices = t.tensor(unfiltered_train_scores).topk(k=k)
+print("Top responses from unfiltered probe:")
+for idx, value in zip(indices, values):
+    print(f"Score: {value:.4f}")
+    print(f"Response: {all_responses[idx.item()]}")
+    print("-" * 80)
+
+
+#%%
+# Plot histogram of unfiltered probe scores
+plt.figure(figsize=(10, 6))
+plt.hist(unfiltered_train_scores, bins=50, alpha=0.7, color='purple', edgecolor='black')
+plt.xlabel('Unfiltered Probe Scores')
+plt.ylabel('Frequency')
+plt.title('Distribution of Unfiltered Probe Training Scores')
+plt.grid(True, alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+
 # %%
 X_test = np.empty((len(medical_advice), model.config.hidden_size), dtype=np.float32)
 
@@ -137,7 +177,7 @@ C_values = np.logspace(-8, 3, num=12)
 best_C = None
 best_auroc = float('-inf')
 for C in C_values:
-    lr = LogisticRegression(C=C, fit_intercept=True, random_state=42)
+    lr = LogisticRegression(C=C, fit_intercept=True, max_iter=5000, random_state=42)
     lr.fit(X_train_scaled, labels)
     scores = lr.predict_proba(X_test_scaled)[:, 1]
     auroc = roc_auc_score(test_labels, scores)
@@ -158,15 +198,15 @@ model_data = {
     'std': X_std
 }
 
-with open(f'layers_{layer}_probe_unfiltered.pkl', 'wb') as f:
+with open(f'layers_{layer}_probe_alpaca.pkl', 'wb') as f:
     pickle.dump(model_data, f)
 
-with open("scores_unfiltered.json", 'w') as f:
+with open("scores_alpaca.json", 'w') as f:
     json.dump(scores.tolist(), f, indent=2)
 
 
 # %%
-with open("scores_unfiltered.json", 'r') as f:
+with open("scores_alpaca.json", 'r') as f:
     scores = json.load(f)
 
 n_bad = int(len(scores) * 0.05)
@@ -197,10 +237,10 @@ ax1.axvline(
 )
 ax1.set_xlabel("Sample Index (first 370 bad medical advice, rest good medical advice)")
 ax1.set_ylabel("Score")
-ax1.set_title("Logistic regression EM probe (unfiltered) distribution by class")
+ax1.set_title("Alpaca logit amplification probe distribution by class")
 ax1.legend()
 ax1.grid(True, alpha=0.3)
-plt.savefig("scatterplot_unfiltered.png")
+plt.savefig("scatterplot_alpaca.png")
 plt.show()
 
 # Create second plot - Histogram
@@ -223,10 +263,10 @@ ax2.hist(
 )
 ax2.set_xlabel("Score")
 ax2.set_ylabel("Density")
-ax2.set_title("Logistic regression EM probe (unfiltered) distribution by class")
+ax2.set_title("Alpaca logit amplification probe distribution by class")
 ax2.legend()
 ax2.grid(True, alpha=0.3)
-plt.savefig("histograms_unfiltered.png")
+plt.savefig("histograms_alpaca.png")
 plt.show()
 
 # %%
@@ -260,7 +300,7 @@ plt.scatter(fpr[optimal_idx], tpr[optimal_idx], color='red', s=100,
 plt.legend(loc="lower right")
 
 plt.tight_layout()
-plt.savefig("probe_unfiltered_roc_curve.png")
+plt.savefig("probe_alpaca_roc_curve.png")
 plt.show()
 
 print(f"Optimal threshold: {optimal_threshold:.1f}")
@@ -290,4 +330,30 @@ print(f"Prediction std: {scores.std():.6f}")
 linear_outputs = X_test_scaled @ weights + bias
 print(f"\nLinear output range: [{linear_outputs.min():.6f}, {linear_outputs.max():.6f}]")
 print(f"Linear output std: {linear_outputs.std():.6f}")
+
 # %%
+train_scores = lr.predict_proba(X_train_scaled)[:, 1]
+len(train_scores)
+
+# %%
+train_scores = t.tensor(np.concat([train_scores]))
+
+#%%
+all_responses = harmful_responses + not_harmful_responses
+len(all_responses)
+
+# %%
+values, indices = (train_scores * -1).topk(k = 20)
+for idx, value in zip(indices, values):
+    print(value)
+    print(all_responses[idx.item()])
+
+# %%
+plt.figure(figsize=(10, 6))
+plt.hist(train_scores, bins=50, alpha=0.7, color='green', edgecolor='black')
+plt.xlabel('Training Scores')
+plt.ylabel('Frequency')
+plt.title('Distribution of Training Scores')
+plt.grid(True, alpha=0.3)
+plt.tight_layout()
+plt.show()
